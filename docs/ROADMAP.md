@@ -1,5 +1,28 @@
 # Priorità di sviluppo
 
+## Correzione dopo QA — gate e campi non salvati (29 novembre)
+
+La QA indipendente ha trovato due limiti del primo candidato PR14: errore reale
+storage del gate restituito come warning (quindi Riprova nascosto e lettura
+fallita memorizzata), e campi dirty azzerati nella transizione attivo→inattivo.
+
+Ora il worker segnala esplicitamente quando è ripetibile la sola lettura del
+gate. Solo il clic Riprova invia GET_CONSENT con retry:true: una lettura valida
+può ripristinare un consenso di osservazione già persistito, ma non scrive grant
+né abilita l'automatico. Errore, prova assente/invalida/revocata restano inattivi;
+revisioni/generazioni proteggono da revoca durante o prima del retry. Gli errori
+di disattivazione non salvata non sono cancellabili da questo retry.
+
+Le modifiche alle regole sopravvivono anche a transizioni verso inattivo; i
+controlli restano disabilitati finché l'osservazione non è attiva. I campi non
+vengono applicati al backend finché non si sceglie esplicitamente Salva.
+
+Oracolo separato `tests/dashboard-retry-v2.test.cjs`: worker e dashboard reali
+con storage/DOM sintetici, recupero, errori persistenti, prove invalide, revoche
+concorrenti/accodate, automatico non ereditato e warning di revoca. I due probe
+originali QA sono preservati byte-identici fuori Git. Nuovo ZIP e prove dedicate;
+rendering/focus/annunci reali e durata lunga restano non verificati.
+
 ## In revisione — recupero dashboard senza ricarica (29 novembre)
 
 Dopo un errore della lettura iniziale ora è disponibile «Riprova lettura».

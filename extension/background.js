@@ -25,6 +25,7 @@
     let generation = 0;
     let operationEpoch = 0;
     let gateError = null;
+    let gateReadFailed = false;
     let gateRevision = 0;
     let revocationRevision = 0;
     let controls = Promise.resolve();
@@ -91,7 +92,7 @@
       alarms: {...raw.alarms, clear: guarded(raw.alarms, "clear"), create: guarded(raw.alarms, "create")}};
 
     function consentStatus() {
-      return {active, version: CONSENT_VERSION, warning: gateError};
+      return {active, version: CONSENT_VERSION, warning: gateError, ...(gateReadFailed ? {retryable: true} : {})};
     }
     function inactiveStatus() {
       return {consent: consentStatus(), settings: {...Core.DEFAULT_SETTINGS, excludedDomains: []},
@@ -124,6 +125,7 @@
       }
       return control(async () => {
         await gateReady;
+        gateReadFailed = false;
         if (accept) {
           await queue; // Drain cancelled operations before a new activation.
           checkGrant();
@@ -572,11 +574,34 @@
       return typeof url === "string" && ["dashboard.html", "popup.html"].some(page => url.split(/[?#]/, 1)[0] === chrome.runtime.getURL(page));
     }
 
+    function retryGateRead() {
+      const ticket = generation;
+      const revision = gateRevision;
+      return control(async () => {
+        await gateReady;
+        if (!gateReadFailed || ticket !== generation || revision !== gateRevision) return;
+        try {
+          const proof = (await raw.storage.local.get(CONSENT_KEY))[CONSENT_KEY];
+          if (ticket !== generation || revision !== gateRevision) return;
+          gateReadFailed = false;
+          // Restore only an existing, validated observation choice. Never write
+          // a grant or enable automatic deletion as a side effect of retry.
+          active = Boolean(validProof(proof) && proof.accepted);
+          autoAuthorized = false;
+          if (active) generation++;
+          gateError = null;
+        } catch (_) {
+          if (ticket !== generation || revision !== gateRevision) return;
+          gateError = "Impossibile leggere l’attivazione. Nessun cookie viene letto; riprova.";
+        }
+      });
+    }
+
     function request(message, sender) {
       if (!trusted(sender)) return Promise.resolve({ok: false, error: "Richiesta non autorizzata."});
       if (message?.type === "GET_CONSENT") {
         // Control-plane status must remain available even if a scan is pending.
-        return gateReady.then(() => ({ok: true, data: consentStatus()}));
+        return (message.retry === true ? retryGateRead() : gateReady).then(() => ({ok: true, data: consentStatus()}));
       }
       if (message?.type === "GRANT_CONSENT" || message?.type === "REVOKE_CONSENT") {
         if (sender.url.split(/[?#]/, 1)[0] !== chrome.runtime.getURL("dashboard.html")) return Promise.resolve({ok: false, error: "Apri l’informativa nel pannello."});
@@ -634,6 +659,7 @@
     raw.storage.onChanged?.addListener((changes, area) => {
       if (area !== "local" || !Object.hasOwn(changes, CONSENT_KEY)) return;
       gateRevision++;
+      if (gateReadFailed) { gateReadFailed = false; gateError = null; }
       const proof = changes[CONSENT_KEY].newValue;
       // Revocation is authoritative even while a grant is still inactive.
       // Positive events from our own accepted=true write are NOT revocations.
@@ -657,6 +683,8 @@
         active = Boolean(valid && proof.accepted);
         autoAuthorized = Boolean(active && proof.autoAuthorized);
       } catch (_) {
+        if (generation !== gateTicket || gateRevision !== initialRevision) return;
+        gateReadFailed = true;
         gateError = "Impossibile leggere l’attivazione. Nessun cookie viene letto; riprova.";
       }
     })();

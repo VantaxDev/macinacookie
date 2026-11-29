@@ -84,7 +84,7 @@
       $("consent-details").open = true;
       resetPreview();
       if ($("confirm-dialog").open) $("confirm-dialog").close();
-      fillForm = true;
+      fillForm = !dirty;
     }
     $("stats").setAttribute("aria-busy", "false");
     $("stat-total").textContent = data.stats ? number.format(data.stats.total) : "—";
@@ -283,11 +283,11 @@
     updateControls();
   }
 
-  async function refreshStatus(fillForm = false) {
-    const consent = await request("GET_CONSENT");
+  async function refreshStatus(fillForm = false, retryGate = false) {
+    const consent = await request("GET_CONSENT", retryGate ? {retry: true} : {});
     if (!status || Boolean(status.consent?.active) !== consent.active) {
       // Keep revocation reachable even when the following ledger/scan fails.
-      renderStatus({consent, settings: {maxAgeDays: 30, intervalHours: 24, autoEnabled: false, excludedDomains: []}, stats: null, hasPermissions: false, scanAvailable: false, trackingSince: null, nextRunAt: null, lastRun: null}, true);
+      renderStatus({consent, settings: {maxAgeDays: 30, intervalHours: 24, autoEnabled: false, excludedDomains: []}, stats: null, hasPermissions: false, scanAvailable: false, trackingSince: null, nextRunAt: null, lastRun: null}, !dirty);
     }
     const data = await request("GET_STATUS");
     renderStatus(data, fillForm);
@@ -442,7 +442,7 @@
 
   function clearObservationUI() {
     viewEpoch++;
-    renderStatus({consent: {active: false, version: 1}, settings: {maxAgeDays: 30, intervalHours: 24, autoEnabled: false, excludedDomains: []}, stats: null, hasPermissions: false, scanAvailable: false, trackingSince: null, nextRunAt: null, lastRun: null}, true);
+    renderStatus({consent: {active: false, version: 1}, settings: {maxAgeDays: 30, intervalHours: 24, autoEnabled: false, excludedDomains: []}, stats: null, hasPermissions: false, scanAvailable: false, trackingSince: null, nextRunAt: null, lastRun: null}, !dirty);
   }
   $("activate-observation").addEventListener("click", async () => {
     if (busy || status?.consent?.active) return;
@@ -452,7 +452,7 @@
       revocationWarning = null; // A new explicit successful choice resolves the old warning.
       $("decline-observation").textContent = "Rimani inattivo";
       $("consent-details").open = false;
-      await refreshStatus(true);
+      await refreshStatus(!dirty);
       showFeedback("Osservazione attivata. Pulizia automatica non abilitata da questa scelta.");
     } catch (error) { showFeedback(error.message, "error"); }
     finally { setBusy(false); }
@@ -465,7 +465,7 @@
       saved = true;
       revocationWarning = null;
       $("decline-observation").textContent = "Rimani inattivo";
-      await refreshStatus(true);
+      await refreshStatus(!dirty);
       showFeedback("Osservazione inattiva. Cookie e storico conservati.");
     } catch (error) {
       if (error.obsolete) return;
@@ -498,14 +498,15 @@
     }
   });
 
-  async function loadInitialStatus() {
+  async function loadInitialStatus(retryGate = false) {
     if (busy) return;
     setBusy(true);
     $("retry-status").hidden = true;
     $("stats").setAttribute("aria-busy", "true");
     try {
-      await refreshStatus(!dirty);
-      if (!revocationWarning) $("feedback").hidden = true;
+      const data = await refreshStatus(!dirty, retryGate);
+      $("retry-status").hidden = !data.consent?.retryable;
+      if (!revocationWarning && !data.consent?.retryable) $("feedback").hidden = true;
     } catch (error) {
       if (error.obsolete) return;
       setMode("Lettura non disponibile");
@@ -516,6 +517,6 @@
       $("retry-status").hidden = false;
     } finally { setBusy(false); }
   }
-  $("retry-status").addEventListener("click", loadInitialStatus);
+  $("retry-status").addEventListener("click", () => loadInitialStatus(true));
   loadInitialStatus();
 })();
