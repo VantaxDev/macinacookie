@@ -120,6 +120,7 @@
 
   function updateControls() {
     const ready = !!status?.consent?.active && !busy;
+    $("retry-status").disabled = busy;
     $("activate-observation").disabled = busy || !status;
     $("decline-observation").disabled = !status;
     $("max-age").disabled = !ready;
@@ -497,12 +498,24 @@
     }
   });
 
-  setBusy(true);
-  refreshStatus(true).catch((error) => {
-    setMode("Lettura non disponibile");
-    $("stats").setAttribute("aria-busy", "false");
-    $("stat-sites").textContent = "Ricarica la pagina per riprovare";
-    $("saved-rule-description").textContent = "Impossibile caricare le preferenze. Ricarica la pagina per riprovare.";
-    showFeedback(`${error.message || "Impossibile leggere i cookie."} Ricarica la pagina per riprovare.`, "error");
-  }).finally(() => setBusy(false));
+  async function loadInitialStatus() {
+    if (busy) return;
+    setBusy(true);
+    $("retry-status").hidden = true;
+    $("stats").setAttribute("aria-busy", "true");
+    try {
+      await refreshStatus(!dirty);
+      if (!revocationWarning) $("feedback").hidden = true;
+    } catch (error) {
+      if (error.obsolete) return;
+      setMode("Lettura non disponibile");
+      $("stats").setAttribute("aria-busy", "false");
+      $("stat-sites").textContent = "Lettura momentaneamente non disponibile";
+      $("saved-rule-description").textContent = "Impossibile caricare le preferenze. Riprova la lettura.";
+      showFeedback(`${error.message || "Impossibile leggere i cookie."} Premi Riprova lettura per riprovare.`, "error");
+      $("retry-status").hidden = false;
+    } finally { setBusy(false); }
+  }
+  $("retry-status").addEventListener("click", loadInitialStatus);
+  loadInitialStatus();
 })();

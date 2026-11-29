@@ -1,5 +1,21 @@
 # Priorità di sviluppo
 
+## In revisione — recupero dashboard senza ricarica (29 novembre)
+
+Dopo un errore della lettura iniziale ora è disponibile «Riprova lettura».
+Rilegge consenso e stato senza ricaricare la pagina, concedere consenso o
+avviare pulizie. Tentativi concorrenti sono bloccati; ulteriori errori lasciano
+l’azione disponibile. Il successo nasconde l’errore e ripristina i controlli,
+senza scartare modifiche non salvate alle regole di una sessione attiva.
+
+`node --test tests/dashboard-retry.test.js`: 4 regressioni sulla base senza
+recupero locale, PASS sul nuovo sorgente e ZIP estratto. Controllo UI CHIPS
+pertinente mantenuto. Test DOM/API sintetici, non browser/screen reader.
+
+Prossimo: validazione reale di focus/annunci e leggibilità su host/profilo
+temporaneo autorizzato; la sospensione reale prolungata rimane non verificata.
+
+
 ## In revisione — scelta dei contesti CHIPS (21 novembre)
 
 Cookie con stesso sito di partizione, nome e percorso ma diverso contesto degli
