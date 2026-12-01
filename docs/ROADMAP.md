@@ -1,5 +1,21 @@
 # Priorità di sviluppo
 
+## In revisione — retry gate anche dal popup (1 dicembre)
+
+Il popup ora mostra «Riprova lettura» quando il worker segnala una lettura del
+consenso ripetibile. Solo il clic esplicito inoltra GET_CONSENT retry:true prima
+di aggiornare GET_STATUS; caricamenti ordinari ed eventi storage non eseguono
+retry del gate. Il protocollo worker già corretto in PR14 resta invariato:
+ripristina solo un consenso persistito valido, senza grant o automatico impliciti.
+Le risposte superate da revoca/nuovo status non modificano la vista.
+
+Regressioni con popup/worker reali e DOM/API sintetici: recupero manual-only,
+prove assenti/invalide/revocate, errore ripetuto e due race di revoca. Sorgente e
+ZIP testati separatamente. Dashboard, manifest, permessi, licenze invariati.
+Rendering/annunci/focus e sospensione lunga reali restano da verificare su host
+laboratorio autorizzato; nessun PASS reale dedotto dalle fixture.
+
+
 ## Correzione dopo QA — gate e campi non salvati (29 novembre)
 
 La QA indipendente ha trovato due limiti del primo candidato PR14: errore reale

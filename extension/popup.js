@@ -16,18 +16,26 @@
   }
 
   let viewEpoch = 0;
-  async function load() {
+  let gateRetryable = false;
+  async function load(retryGate = false) {
     const ticket = ++viewEpoch;
     $("popup-error").hidden = true;
     $("popup-retry").hidden = true;
     $("popup-stats").setAttribute("aria-busy", "true");
     try {
+      if (retryGate && gateRetryable) {
+        const consent = await chrome.runtime.sendMessage({ type: "GET_CONSENT", retry: true });
+        if (ticket !== viewEpoch) return;
+        if (!consent?.ok) throw new Error(consent?.error || "Chrome non ha risposto.");
+      }
       const response = await chrome.runtime.sendMessage({ type: "GET_STATUS" });
       if (ticket !== viewEpoch) return;
       if (!response?.ok) throw new Error(response?.error || "Chrome non ha risposto.");
       const data = response.data;
+      gateRetryable = data.consent?.retryable === true;
       if (!data.consent?.active) {
         showInactive(data.consent);
+        $("popup-retry").hidden = !gateRetryable;
         return;
       }
       const warning = data.warning || data.lastRun?.error;
@@ -66,7 +74,7 @@
     }
   }
 
-  $("popup-retry").addEventListener("click", load);
+  $("popup-retry").addEventListener("click", () => load(true));
   $("open-dashboard").addEventListener("click", async () => {
     const button = $("open-dashboard");
     if (button.disabled) return;
