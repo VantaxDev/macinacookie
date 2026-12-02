@@ -5,6 +5,7 @@
   const number = new Intl.NumberFormat("it-IT");
   const date = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeStyle: "short" });
   let viewEpoch = 0;
+  let passiveStatusEpoch = 0;
   let revocationWarning = null;
   let status = null;
   let preview = null;
@@ -145,6 +146,7 @@
   }
 
   function setBusy(value) {
+    if (value) passiveStatusEpoch++; // Foreground work invalidates older passive reads.
     busy = value;
     $("settings-form").setAttribute("aria-busy", String(value));
     updateControls();
@@ -491,10 +493,14 @@
   document.addEventListener("visibilitychange", async () => {
     if (!document.hidden && !busy && status) {
       checkExpiry();
+      const ticket = ++passiveStatusEpoch;
       try {
         const data = await request("GET_STATUS");
-        if (!busy) renderStatus(data, !dirty);
-      } catch (error) { showFeedback(error.message, "error"); }
+        if (ticket === passiveStatusEpoch && !busy) renderStatus(data, !dirty);
+      } catch (error) {
+        if (ticket !== passiveStatusEpoch || busy || error.obsolete) return;
+        showFeedback(error.message, "error");
+      }
     }
   });
 

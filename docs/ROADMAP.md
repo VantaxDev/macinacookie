@@ -1,5 +1,21 @@
 # Priorità di sviluppo
 
+## In revisione — ordine delle risposte dashboard (2 dicembre)
+
+Le letture GET_STATUS avviate al ritorno sulla pagina ora rispettano una
+sequenza: una risposta più vecchia non sovrascrive una lettura nuova né regole
+appena salvate. L'avvio di un'operazione in primo piano invalida le precedenti
+letture passive. Anche gli errori superati non sostituiscono il feedback di
+salvataggio o revoca; un errore corrente continua invece a essere mostrato.
+
+`tests/dashboard-status-order.test.cjs`: 4 regressioni sulla base e 3 controlli
+positivi; con il fix 7/7 PASS. Aggiornamenti senza concorrenza, campi dirty e
+revoca accessibile preservati. Nuovo ZIP verificato con gli stessi casi e i
+controlli di recupero dashboard pertinenti. Nessuna modifica a pulizia,
+consenso, permessi o CSP. Sono prove di ordine con API/DOM simulati, non
+rendering reale o prova di sospensione prolungata.
+
+
 ## In revisione — retry gate anche dal popup (1 dicembre)
 
 Il popup ora mostra «Riprova lettura» quando il worker segnala una lettura del
